@@ -1,0 +1,78 @@
+services:
+  sqlserver:
+    image: ${SQL_IMAGE}
+    platform: ${SQL_PLATFORM}
+    container_name: rezervisime-sqlserver
+    user: root
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD}"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"
+    volumes:
+      - rezervisime-sqldata:/var/opt/mssql
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rezervisime-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: "guest"
+      RABBITMQ_DEFAULT_PASS: "guest"
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: src/RezervisiMe.API/Dockerfile
+    image: rezervisime-api:1.0.0
+    container_name: rezervisime-api
+    depends_on:
+      - sqlserver
+      - rabbitmq
+    environment:
+      CONNECTION_STRING: "${CONNECTION_STRING}"
+      JWT_KEY: "${JWT_KEY}"
+      JWT_ISSUER: "${JWT_ISSUER}"
+      JWT_AUDIENCE: "${JWT_AUDIENCE}"
+      JWT_EXPIRY_MINUTES: "${JWT_EXPIRY_MINUTES}"
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: "guest"
+      RABBITMQ_PASSWORD: "guest"
+      PAYPAL_CLIENT_ID: "${PAYPAL_CLIENT_ID}"
+      PAYPAL_SECRET: "${PAYPAL_SECRET}"
+      PAYPAL_MODE: "${PAYPAL_MODE}"
+      PAYPAL_RETURN_BASE: "${PAYPAL_RETURN_BASE}"
+      ASPNETCORE_ENVIRONMENT: "Development"
+      ASPNETCORE_HTTP_PORTS: "8080"
+    ports:
+      - "5126:8080"
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/RezervisiMe.Worker/Dockerfile
+    image: rezervisime-worker:1.0.0
+    container_name: rezervisime-worker
+    depends_on:
+      - rabbitmq
+    environment:
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: "guest"
+      RABBITMQ_PASSWORD: "guest"
+      SMTP_HOST: "${SMTP_HOST}"
+      SMTP_PORT: "${SMTP_PORT}"
+      SMTP_USERNAME: "${SMTP_USERNAME}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD}"
+      SMTP_USE_SSL: "${SMTP_USE_SSL}"
+    restart: unless-stopped
+
+volumes:
+  rezervisime-sqldata:
